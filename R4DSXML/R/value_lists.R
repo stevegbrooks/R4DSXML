@@ -13,7 +13,9 @@ read_where_clauses <- function(nodes, ns) {
             comparator <- xmlGetAttr(check, "Comparator", default = "")
             values <- vapply(getNodeSet(check, "./ns:CheckValue", ns), xmlValue, character(1))
             if (length(values)) {
-                if (!comparator %in% names(operators)) stop("Unknown range comparator: ", comparator)
+                if (!comparator %in% names(operators)) {
+                    stop("Unknown range comparator: ", comparator, " in ", xmlGetAttr(node, "OID"))
+                }
                 if (is.na(item)) stop("Range check has no ItemOID in ", xmlGetAttr(node, "OID"))
                 is_list <- comparator %in% c("IN", "NOTIN")
                 if (is_list) values <- sort(values, method = "radix")
@@ -34,8 +36,8 @@ read_where_clauses <- function(nodes, ns) {
     stats::setNames(clauses, getAttr(nodes, "OID"))
 }
 
-format_where_clause <- function(checks, dataset, item_names, owners) {
-    terms <- vapply(checks, function(check) {
+format_where_condition <- function(alternatives, dataset, item_names, owners) {
+    format_check <- function(check) {
         if (is.na(check$item)) return(check$expression)
         name <- unname(item_names[check$item])
         if (is.na(name)) stop("Undefined range-check ItemOID: ", check$item)
@@ -45,18 +47,21 @@ format_where_clause <- function(checks, dataset, item_names, owners) {
             name <- if (length(domains) == 1L) paste(domains, name, sep = ".") else check$item
         }
         paste(name, check$expression)
-    }, character(1))
-    paste(sort(terms, method = "radix"), collapse = " AND ")
+    }
+    clauses <- vapply(alternatives, function(checks) {
+        terms <- vapply(checks, format_check, character(1))
+        paste(sort(terms, method = "radix"), collapse = " AND ")
+    }, character(1), USE.NAMES = FALSE)
+    if (length(clauses) == 1L) return(clauses)
+    paste0("(", sort(clauses, method = "radix"), ")", collapse = " OR ")
 }
 
 qualifier_rows <- function(parent, conditions, qnam_oid, labels) {
     permitted <- unlist(lapply(conditions, function(alternatives) {
-        values <- unlist(lapply(alternatives, function(checks) {
-            unlist(lapply(checks, function(check) {
-                if (identical(check$item, qnam_oid)) check$included
-            }), use.names = FALSE)
-        }), use.names = FALSE)
-        unique(values[values %in% names(labels)])
+        checks <- unlist(alternatives, recursive = FALSE, use.names = FALSE)
+        qnam_checks <- Filter(function(check) identical(check$item, qnam_oid), checks)
+        values <- unlist(lapply(qnam_checks, "[[", "included"), use.names = FALSE)
+        intersect(values, names(labels))
     }), use.names = FALSE)
     if (!length(permitted)) return(NULL)
 
@@ -66,6 +71,19 @@ qualifier_rows <- function(parent, conditions, qnam_oid, labels) {
     rows$Permitted_Value <- permitted
     rows$Display_Value <- unname(labels[permitted])
     rows
+}
+
+conditional_item_refs <- function(value_list, clauses, ns) {
+    refs <- getNodeSet(value_list, "./ns:ItemRef", ns)
+    conditions <- lapply(refs, function(ref) {
+        oids <- getAttr(getNodeSet(ref, "./def:WhereClauseRef", ns), "WhereClauseOID")
+        missing <- setdiff(oids, names(clauses))
+        if (length(missing)) stop("Undefined WhereClauseOID: ", missing[1L])
+        clauses[oids]
+    })
+    # An unconditional value contributes no row to the Where Conditions report.
+    keep <- lengths(conditions) > 0L
+    list(refs = refs[keep], conditions = conditions[keep])
 }
 
 add_value_list_rows <- function(variables, items, lists, clauses, methods, code_lists, ns) {
@@ -83,21 +101,14 @@ add_value_list_rows <- function(variables, items, lists, clauses, methods, code_
         parent <- variables[i, , drop = FALSE]
         list_oid <- parent$ID_ValueListOID
         if (!list_oid %in% names(lists)) stop("Undefined ValueListOID: ", list_oid)
-        refs <- getNodeSet(lists[[list_oid]], "./ns:ItemRef", ns)
-        alternatives <- lapply(refs, function(ref) {
-            oids <- getAttr(getNodeSet(ref, "./def:WhereClauseRef", ns), "WhereClauseOID")
-            missing <- setdiff(oids, names(clauses))
-            if (length(missing)) stop("Undefined WhereClauseOID: ", missing[1])
-            clauses[oids]
-        })
-        # An unconditional value contributes no row to the Where Conditions report.
-        has_condition <- lengths(alternatives) > 0L
-        if (!any(has_condition)) return(NULL)
-        refs <- refs[has_condition]
-        alternatives <- alternatives[has_condition]
+        entries <- conditional_item_refs(lists[[list_oid]], clauses, ns)
+        refs <- entries$refs
+        if (!length(refs)) return(NULL)
 
-        indices <- unname(item_index[getAttr(refs, "ItemOID")])
-        if (anyNA(indices)) stop("Undefined value-level ItemOID in ", list_oid)
+        oids <- getAttr(refs, "ItemOID")
+        indices <- unname(item_index[oids])
+        missing <- oids[is.na(indices)]
+        if (length(missing)) stop("Undefined value-level ItemOID: ", missing[1L], " in ", list_oid)
         values <- items[indices, , drop = FALSE]
         rows <- parent[rep(1L, length(refs)), , drop = FALSE]
         rows$IR_Mandatory <- getAttr(refs, "Mandatory")
@@ -106,12 +117,9 @@ add_value_list_rows <- function(variables, items, lists, clauses, methods, code_
         rows$ID_OriginDescription <- values$ID_OriginDescription
         has_method <- !is.na(rows$IR_MethodOID)
         rows$ID_OriginDescription[has_method] <- unname(methods[rows$IR_MethodOID[has_method]])
-        rows$Where_Condition <- vapply(alternatives, function(group) {
-            texts <- vapply(group, format_where_clause, character(1), dataset = parent$IGD_Name,
-                            item_names = item_names, owners = owners, USE.NAMES = FALSE)
-            if (length(texts) == 1L) return(texts)
-            paste0("(", sort(texts, method = "radix"), ")", collapse = " OR ")
-        }, character(1), USE.NAMES = FALSE)
+        rows$Where_Condition <- vapply(entries$conditions, format_where_condition, character(1),
+                                       dataset = parent$IGD_Name, item_names = item_names,
+                                       owners = owners, USE.NAMES = FALSE)
 
         if (parent$ID_Name == "QVAL" || identical(parent$ID_Label, "Data Value")) {
             rows$Controlled_Terms <- unname(terms[values$ID_CodeListOID])
@@ -121,7 +129,7 @@ add_value_list_rows <- function(variables, items, lists, clauses, methods, code_
             j <- match(parent$IGD_Name, qnam$IGD_Name)
             if (!is.na(j) && qnam$ID_CodeListOID[j] %in% names(code_lists)) {
                 labels <- code_lists[[qnam$ID_CodeListOID[j]]]$labels
-                rows <- rbind(rows, qualifier_rows(parent, alternatives, qnam$IR_ItemOID[j], labels))
+                rows <- rbind(rows, qualifier_rows(parent, entries$conditions, qnam$IR_ItemOID[j], labels))
             }
         }
         rows

@@ -1,3 +1,23 @@
+test_that("invalid value-level references and comparators identify the offending value", {
+    source <- readLines(test_path("fixtures", "define-adam-2.1.xml"), warn = FALSE)
+    file <- tempfile(fileext = ".xml")
+    on.exit(unlink(file))
+    edits <- list(
+        c('ValueListOID="VL.ADQSADAS.AVAL"', 'ValueListOID="missing-list"', "missing-list"),
+        c('WhereClauseOID="WC.ADQSADAS.AVAL.ACTOT"', 'WhereClauseOID="missing-clause"', "missing-clause"),
+        c('ItemOID="IT.ADQSADAS.AVAL.ACTOT"', 'ItemOID="missing-value-item"', "missing-value-item"),
+        c('def:ItemOID="IT.ADQSADAS.PARAMCD"', 'def:ItemOID="missing-range-item"', "missing-range-item"),
+        c('Comparator="IN"', 'Comparator="INVALID"', "INVALID in WC.ADQSADAS.AVAL.ACITM01-ACITM14")
+    )
+    for (edit in edits) {
+        line <- match(TRUE, grepl(edit[1L], source, fixed = TRUE))
+        xml <- source
+        xml[line] <- sub(edit[1L], edit[2L], xml[line], fixed = TRUE)
+        writeLines(xml, file, useBytes = TRUE)
+        expect_error(getVarMD(file), edit[3L], fixed = TRUE)
+    }
+})
+
 test_that("shared lists contribute complete conditions to every parent dataset", {
     data <- getVarMD(test_path("fixtures", "define-sdtm-2.0.xml"))
     conditions <- data[!is.na(data$Where_Condition), ]
