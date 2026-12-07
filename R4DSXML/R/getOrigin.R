@@ -1,27 +1,16 @@
-getOrigin <- function(Nodeset, namespaces){
-    origintypeVec <- c()
-    origindescVec <- c()
-    
-    for (i in 1:length(Nodeset)){
-      originf <- getNodeSet(Nodeset[[i]], "./def:Origin", namespaces)
-      
-      if(length(originf) < 1){
-        origintypeVec <- append(origintypeVec, NA)
-        origindescVec <- append(origindescVec, NA)
-        
-      }else{
-        origintypeVec <- append(origintypeVec, getAttr(Nodeset=originf, Attr="Type"))
-        origindescVec_ <- getVal(originf, 'TranslatedText[@xml:lang = "en"]')
-        if(origindescVec_ == ""){
-          origindescVec <- append(origindescVec, NA)
-        }else{
-          origindescVec <- append(origindescVec, origindescVec_) 
-        }
-        
-      }
+getOrigin <- function(Nodeset, namespaces) {
+    origins <- lapply(Nodeset, getNodeSet, path = "./def:Origin", namespaces = namespaces)
+    # Empty positions keep a description aligned with its type when an item has several origins.
+    collapse <- function(values) {
+        if (all(is.na(values))) return(NA_character_)
+        values[is.na(values)] <- ""
+        paste(values, collapse = "\n")
     }
-    
-    originList <- list(origintypeVec, origindescVec)
-    
-    return(originList)
+    types <- vapply(origins, function(nodes) collapse(getAttr(nodes, "Type")), character(1))
+    descriptions <- vapply(origins, function(nodes) {
+        values <- getDescription(nodes, namespaces)
+        values[!is.na(values) & !nzchar(trimws(values))] <- NA_character_
+        collapse(values)
+    }, character(1))
+    list(unname(types), unname(descriptions))
 }

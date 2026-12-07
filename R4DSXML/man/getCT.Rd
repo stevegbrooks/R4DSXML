@@ -4,7 +4,7 @@
 Exract Controlled Terminology from Define-XML
 }
 \description{
-The getCT function supports define.xml version 2.0. This function returns controlled terms in define.xml as R dataframe.
+The getCT function supports define.xml versions 2.0 and 2.1. This function returns controlled terms in define.xml as R dataframe.
 
 }
 \usage{

@@ -1,6 +1,6 @@
 read.dataset.xml <-
     function( dataset_xml, define_xml ){      
-        doc = xmlTreeParse(dataset_xml, useInternalNodes = T)
+        doc <- read_xml_document(dataset_xml)
         sds <- getSDS( doc )
         ItemGroupOID <- sds$IGOID
         df <- sds$sdsdata
@@ -8,6 +8,7 @@ read.dataset.xml <-
                 
         # set variable order    
         variable.metadata <- getVarMD( define_xml )
+        variable.metadata <- subset(variable.metadata, is.na(Where_Condition) & ID_Name != "QNAM/QLABEL Value List")
         variable.metadata_ <- subset(variable.metadata, 
                                  variable.metadata$IGD_Name == unlist( strsplit(ItemGroupOID, "[.]" ))[2]
                                  #select = c( ID_Name, IR_OrderNumber )

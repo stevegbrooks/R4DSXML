@@ -1,65 +1,19 @@
-getValMD <- function( filepath ) {
-    doc = xmlTreeParse( filepath, useInternalNodes = T )
-    namespaces <- namespaces(doc)
-
-    #ItemRef
-    ValueListDefNode <- getNodeSet( doc, "//def:ValueListDef", namespaces )
-    ValueListDef <- getAttr( Nodeset=ValueListDefNode,  Attr="OID")
-
-
-    for ( i in ValueListDef ){
-      ItemRefNode <- getNodeSet(
-        doc,
-        paste( "//def:ValueListDef[@OID ='", i, "']//ns:ItemRef", sep = "" ),
-        namespaces
-      )
-
-      IR_ItemOID <- getAttr(
-        Nodeset = ItemRefNode,
-        Attr = "ItemOID"
-      )
-
-      IR_OrderNumber <- as.integer(
-        getAttr(
-          Nodeset=ItemRefNode,
-          Attr="OrderNumber"
-        )
-      )
-
-      IR_Mandatory <- getAttr( Nodeset=ItemRefNode, Attr="Mandatory" )
-
-      #  IR_KeySequence <- as.integer(
-      #    getAttr(Nodeset=ItemRefNode, Attr="KeySequence")
-      #  )
-
-      ValueListOID <- i
-
-      tmpdf <- data.frame(
-        ValueListOID,
-        IR_ItemOID,
-        IR_OrderNumber,
-        IR_Mandatory,
+getValMD <- function(filepath) {
+    doc <- read_xml_document(filepath)
+    ns <- namespaces(doc)
+    lists <- getNodeSet(doc, "//def:ValueListDef", ns)
+    refs <- lapply(lists, getNodeSet, path = "./ns:ItemRef", namespaces = ns)
+    list_ids <- rep(getAttr(lists, "OID"), lengths(refs))
+    nodes <- do.call(c, unname(refs))
+    values <- data.frame(
+        ValueListOID = list_ids,
+        IR_ItemOID = getAttr(nodes, "ItemOID"),
+        IR_OrderNumber = as.integer(getAttr(nodes, "OrderNumber")),
+        IR_Mandatory = getAttr(nodes, "Mandatory"),
         stringsAsFactors = FALSE
-      )
-
-      if ( is.na( match( "ItemRef", ls() ) ) ) {
-        ItemRef <- tmpdf
-      } else {
-        ItemRef <- merge( ItemRef, tmpdf, all=T )
-      }
-
-    }
-    ### get ItemRef end ####################################################
-
-    item_def <- getItemDef( doc )
-    Value.Metadata <-
-        merge( ItemRef, item_def, by.x = "IR_ItemOID", by.y = "ID_OID" )
-    so <- order(
-                Value.Metadata$ValueListOID,
-                Value.Metadata$IR_OrderNumber
-                )
-
-    Value.Metadata <- Value.Metadata[so, ]
-    row.names(Value.Metadata) <- NULL
-    return( Value.Metadata )
+    )
+    values <- merge(values, getItemDef(doc, ns), by.x = "IR_ItemOID", by.y = "ID_OID")
+    values <- values[order(values$ValueListOID, values$IR_OrderNumber), , drop = FALSE]
+    row.names(values) <- NULL
+    values
 }

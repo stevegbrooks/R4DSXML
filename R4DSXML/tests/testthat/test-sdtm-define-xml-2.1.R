@@ -22,7 +22,8 @@ ct.metadata <- getCT(define)
 # Check number of records
 test_that("Check number of records", {
     expect_equal(nrow(dataset.metadata), 11)
-    expect_equal(nrow(variable.metadata), 155)
+    expect_equal(sum(is.na(variable.metadata$Where_Condition)), 155)
+    expect_equal(sum(!is.na(variable.metadata$Where_Condition)), 44)
     expect_equal(nrow(value.metadata), 44)
     expect_equal(nrow(ct.metadata), 162)
 })

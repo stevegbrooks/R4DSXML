@@ -24,7 +24,7 @@ getCodeListItems <- function(doc, namespaces, item_name) {
             CodedValue = getAttr(items, "CodedValue"),
             OrderNumber = getAttr(items, "OrderNumber"),
             Rank = getAttr(items, "Rank"),
-            ExtendedValue = getAttr(items, "def:ExtendedValue"),
+            ExtendedValue = getVal(items, "@def:ExtendedValue", namespaces),
             ItemCode = unlist(lapply(aliases, alias_attribute, "Name"), use.names = FALSE),
             ItemContext = unlist(lapply(aliases, alias_attribute, "Context"), use.names = FALSE)
         )

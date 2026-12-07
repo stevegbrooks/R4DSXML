@@ -4,7 +4,7 @@
 Exract dataset level metadata from Define-XML
 }
 \description{
-The getDLMD function supports define.xml version 2.0.
+The getDLMD function supports define.xml versions 2.0 and 2.1.
 }
 \usage{
 getDLMD(filepath)
