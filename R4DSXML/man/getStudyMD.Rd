@@ -18,6 +18,9 @@ Character string specifying the file path of define.xml.
 \value{
 The returned named vetor includes the data of Study Name named, Study Description, Protocol Name, Define Version, Standard Name, and Standard Version. 
 The specified name for these data is "StudyName", "StudyDescription", "ProtocolName", "DefineVersion", "StandardName", and "StandardVersion" respectively.
+For Define-XML v2.1, StandardName and StandardVersion contain the implementation guides
+in declaration order, separated by a semicolon and a space. They are missing when no
+implementation guide is declared.
 }
 \author{
 Ippei Akiya

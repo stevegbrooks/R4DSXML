@@ -38,3 +38,26 @@ test_that("origins retain types, multiline text and the position of a missing de
                                        "Collected\nPredecessor"))
     expect_identical(origins[[2L]], c(rep(NA_character_, 4L), "\n  line 1\nline 2  "))
 })
+
+test_that("alternative where clauses retain their grouping and quoted list members", {
+    file <- tempfile(fileext = ".xml")
+    on.exit(unlink(file))
+    writeLines(paste0(
+        '<ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" xmlns:def="http://www.cdisc.org/ns/def/v2.1">',
+        '<Study><MetaDataVersion def:DefineVersion="2.1.0">',
+        '<ItemGroupDef OID="group" Name="A"><ItemRef ItemOID="key" OrderNumber="1"/>',
+        '<ItemRef ItemOID="variable" OrderNumber="2"/></ItemGroupDef>',
+        '<ItemDef OID="key" Name="KEY"/><ItemDef OID="variable" Name="VALUE">',
+        '<def:ValueListRef ValueListOID="list"/></ItemDef><ItemDef OID="value" Name="VALUE"/>',
+        '<def:ValueListDef OID="list"><ItemRef ItemOID="value"><def:WhereClauseRef WhereClauseOID="w2"/>',
+        '<def:WhereClauseRef WhereClauseOID="w1"/></ItemRef></def:ValueListDef>',
+        '<def:WhereClauseDef OID="w1"><RangeCheck def:ItemOID="key" Comparator="IN">',
+        "<CheckValue>z</CheckValue><CheckValue>a'b</CheckValue></RangeCheck></def:WhereClauseDef>",
+        '<def:WhereClauseDef OID="w2"><RangeCheck def:ItemOID="key" Comparator="EQ">',
+        '<CheckValue>other</CheckValue></RangeCheck></def:WhereClauseDef></MetaDataVersion></Study></ODM>'
+    ), file)
+    rows <- getVarMD(file)
+    expect_identical(stats::na.omit(rows$Where_Condition)[[1L]],
+                     "(KEY = 'other') OR (KEY IN ('a''b', 'z'))")
+    expect_equal(sum(!is.na(rows$Where_Condition)), 1L)
+})

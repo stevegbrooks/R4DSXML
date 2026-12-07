@@ -9,10 +9,13 @@ at commit e94be4ec64c3360e86d756f54533b8f4f94f8a50:
   define-arm-2.0.xml  <- test/xml/define.cdisc.arm.xml
   define-sdtm-2.0.xml <- test/xml/define.cdisc.sdtm.xml
 
-define-sdtm-2.1.xml is copied without content changes from
+The SDTM and ADaM v2.1 examples are copied without content changes from
 https://github.com/cdisc-org/define-xml-2.1-stylesheets
-at commit e54eb4821ce5dfa34598b95a6bb4c58b3618662b,
-cdisc-2019/examples/DefineXML-2-1-SDTM/defineV21-SDTM.xml.
+at commit e54eb4821ce5dfa34598b95a6bb4c58b3618662b:
+
+  define-sdtm-2.1.xml <- cdisc-2019/examples/DefineXML-2-1-SDTM/defineV21-SDTM.xml
+  define-adam-2.1.xml <- cdisc-2019/examples/Define-XML-2-1-ADaM/adam/defineV21-ADaM.xml
+
 LICENSE-CDISC contains the license supplied by the stylesheet repository.
 
 dataset-xml contains the Dataset-XML examples used by the original tests,

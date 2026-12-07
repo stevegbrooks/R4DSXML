@@ -4,7 +4,7 @@
 Exract value level metadata from Define-XML
 }
 \description{
-The getValMD function supports Define-XML version 2.0.
+The getValMD function supports Define-XML versions 2.0 and 2.1.
 }
 \usage{
 getValMD(filepath)

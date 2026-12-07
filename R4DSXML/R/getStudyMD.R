@@ -1,46 +1,19 @@
 getStudyMD <- function(filepath) {
-        doc <- xmlTreeParse(filepath, useInternalNodes = T)
-        namespaces <- namespaces(doc)
-        
-        StudyInfo <- c()
-        
-        # StudyName
-        StudyNameNodeset <- getNodeSet(doc, "//ns:GlobalVariables/ns:StudyName", namespaces)
-        StudyName <- xmlValue(StudyNameNodeset)
-        StudyInfo <- c(StudyInfo, StudyName)
-        
-        # StudyDescription
-        StudyDescriptionNodeset <- getNodeSet(doc, "//ns:GlobalVariables/ns:StudyDescription", namespaces)
-        StudyDescription <- xmlValue(StudyDescriptionNodeset)
-        StudyInfo <- c(StudyInfo, StudyDescription)
-        
-        # ProtocolName
-        ProtocolNameNodeset <- getNodeSet(doc, "//ns:GlobalVariables/ns:ProtocolName", namespaces)
-        ProtocolName <- xmlValue(ProtocolNameNodeset)
-        StudyInfo <- c(StudyInfo, ProtocolName)
-        
-        # DefineVersion
-        DefineVersionNodeset <- getNodeSet(doc, "//ns:MetaDataVersion", namespaces)
-        DefineVersion <- getAttr(DefineVersionNodeset,"def:DefineVersion")
-        StudyInfo <- c(StudyInfo, DefineVersion)
-        
-        # StandardName
-        StandardNameNodeset <- getNodeSet(doc, "//ns:MetaDataVersion", namespaces)
-        StandardName <- getAttr(StandardNameNodeset,"def:StandardName")
-        StudyInfo <- c(StudyInfo, StandardName)
-        
-        # StandardVersion
-        StandardVersionNodeset <- getNodeSet(doc, "//ns:MetaDataVersion", namespaces)
-        StandardVersion <- getAttr(StandardVersionNodeset,"def:StandardVersion")
-        StudyInfo <- c(StudyInfo, StandardVersion)
-        
-        
-        names(StudyInfo) <- c("StudyName", 
-                              "StudyDescription", 
-                              "ProtocolName", 
-                              "DefineVersion", 
-                              "StandardName", 
-                              "StandardVersion")
-        
-        return(StudyInfo)
+    doc <- xmlTreeParse(filepath, useInternalNodes = TRUE)
+    ns <- namespaces(doc)
+    study <- getNodeSet(doc, "/ns:ODM/ns:Study[1]", ns)
+    metadata <- getNodeSet(study[[1L]], "./ns:MetaDataVersion[1]", ns)
+    if (ns[["def"]] == "http://www.cdisc.org/ns/def/v2.0") {
+        name <- getVal(metadata, "@def:StandardName", ns)
+        version <- getVal(metadata, "@def:StandardVersion", ns)
+    } else {
+        guides <- getNodeSet(metadata[[1L]], "./def:Standards/def:Standard[@Type='IG']", ns)
+        name <- if (length(guides)) paste(getAttr(guides, "Name"), collapse = "; ") else NA_character_
+        version <- if (length(guides)) paste(getAttr(guides, "Version"), collapse = "; ") else NA_character_
+    }
+    c(StudyName = getVal(study, "./ns:GlobalVariables/ns:StudyName", ns),
+      StudyDescription = getVal(study, "./ns:GlobalVariables/ns:StudyDescription", ns),
+      ProtocolName = getVal(study, "./ns:GlobalVariables/ns:ProtocolName", ns),
+      DefineVersion = getVal(metadata, "@def:DefineVersion", ns),
+      StandardName = name, StandardVersion = version)
 }

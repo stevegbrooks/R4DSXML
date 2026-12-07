@@ -4,7 +4,7 @@
 Exract variable level metadata from Define-XML
 }
 \description{
-The getVarMD function supports Define-XML version 2.0.
+The getVarMD function supports Define-XML versions 2.0 and 2.1.
 }
 \usage{
 getVarMD(filepath)
