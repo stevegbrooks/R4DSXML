@@ -1,146 +1,130 @@
-read_where_clauses <- function(whereClauseDefs) {
-    where_conditions <- lapply(whereClauseDefs, function(node) {
-        oid <- xmlGetAttr(node, "OID")
-        rangeCheck <- xmlChildren(node)[[1]]
-        comparator <- xmlGetAttr(rangeCheck, "Comparator")
-
-        comp_symbol <- switch(comparator,
-            "EQ" = "=",
-            "NE" = "!=",
-            "IN" = "IN",
-            "NOTIN" = "NOTIN",
-            comparator
-        )
-
-        checkValue <- xmlValue(xmlChildren(rangeCheck)[[1]])
-        itemOID <- xmlGetAttr(rangeCheck, "ItemOID")
-        varName <- sub("IT\\.[^.]+\\.", "", itemOID)
-
-        c(oid = oid,
-          condition = sprintf("%s %s '%s' (%s)",
-                            varName, comp_symbol, checkValue, checkValue))
-    })
-
-    if (length(where_conditions) > 0) {
-        do.call(rbind, where_conditions)
-    } else {
-        matrix(character(0), ncol = 2,
-              dimnames = list(NULL, c("oid", "condition")))
-    }
+quote_check_values <- function(values) {
+    paste0("'", gsub("'", "''", values, fixed = TRUE), "'")
 }
 
-add_value_list_rows <- function(doc, ns, Variable.Metadata, valueListDefs, where_map,
-                                method_map, codeList_map) {
-    # Pre-allocate additional_rows list with estimated size
-    additional_rows <- vector("list", length(valueListDefs) * 5)  # Estimate 5 items per ValueListDef
-    additional_row_count <- 0
+read_where_clauses <- function(nodes, ns) {
+    operators <- c(EQ = "=", NE = "!=", LT = "<", LE = "<=", GT = ">", GE = ">=",
+                   IN = "IN", NOTIN = "NOT IN")
+    clauses <- lapply(nodes, function(node) {
+        checks <- getNodeSet(node, "./ns:RangeCheck", ns)
+        if (!length(checks)) stop("Where clause has no range checks: ", xmlGetAttr(node, "OID"))
+        lapply(checks, function(check) {
+            item <- getVal(list(check), "@def:ItemOID", ns)
+            comparator <- xmlGetAttr(check, "Comparator", default = "")
+            values <- vapply(getNodeSet(check, "./ns:CheckValue", ns), xmlValue, character(1))
+            if (length(values)) {
+                if (!comparator %in% names(operators)) stop("Unknown range comparator: ", comparator)
+                if (is.na(item)) stop("Range check has no ItemOID in ", xmlGetAttr(node, "OID"))
+                is_list <- comparator %in% c("IN", "NOTIN")
+                if (is_list) values <- sort(values, method = "radix")
+                rendered <- paste(quote_check_values(values), collapse = ", ")
+                if (is_list || length(values) > 1L) rendered <- paste0("(", rendered, ")")
+                expression <- paste(operators[[comparator]], rendered)
+            } else {
+                formal <- getNodeSet(check, "./ns:FormalExpression", ns)
+                if (!length(formal)) stop("Range check has no value or expression in ", xmlGetAttr(node, "OID"))
+                expressions <- vapply(formal, xmlValue, character(1))
+                expression <- paste(sprintf("FORMAL(%s, %s)", quote_check_values(getAttr(formal, "Context")),
+                                            quote_check_values(expressions)), collapse = " / ")
+            }
+            list(item = item, expression = expression,
+                 included = if (comparator %in% c("EQ", "IN")) values else character())
+        })
+    })
+    stats::setNames(clauses, getAttr(nodes, "OID"))
+}
 
-    # Process ValueListDefs more efficiently
-    for (vld in valueListDefs) {
-        parentOID <- xmlGetAttr(vld, "OID")
-        parts <- strsplit(parentOID, "\\.")[[1]]
+format_where_clause <- function(checks, dataset, item_names, owners) {
+    terms <- vapply(checks, function(check) {
+        if (is.na(check$item)) return(check$expression)
+        name <- unname(item_names[check$item])
+        if (is.na(name)) stop("Undefined range-check ItemOID: ", check$item)
+        domains <- owners[[check$item]]
+        # Foreign keys need their dataset to distinguish equally named variables.
+        if (length(domains) && !dataset %in% domains) {
+            name <- if (length(domains) == 1L) paste(domains, name, sep = ".") else check$item
+        }
+        paste(name, check$expression)
+    }, character(1))
+    paste(sort(terms, method = "radix"), collapse = " AND ")
+}
 
-        if (length(parts) >= 3) {
-            dataset <- parts[2]
-            varname <- parts[3]
+qualifier_rows <- function(parent, conditions, qnam_oid, labels) {
+    permitted <- unlist(lapply(conditions, function(alternatives) {
+        values <- unlist(lapply(alternatives, function(checks) {
+            unlist(lapply(checks, function(check) {
+                if (identical(check$item, qnam_oid)) check$included
+            }), use.names = FALSE)
+        }), use.names = FALSE)
+        unique(values[values %in% names(labels)])
+    }), use.names = FALSE)
+    if (!length(permitted)) return(NULL)
 
-            parent_idx <- which(Variable.Metadata$IGD_Name == dataset &
-                              Variable.Metadata$ID_Name == varname)
+    rows <- parent[rep(1L, length(permitted)), , drop = FALSE]
+    rows[setdiff(names(rows), "IGD_Name")] <- NA
+    rows$ID_Name <- "QNAM/QLABEL Value List"
+    rows$Permitted_Value <- permitted
+    rows$Display_Value <- unname(labels[permitted])
+    rows
+}
 
-            if (length(parent_idx) > 0) {
-                parent_row <- Variable.Metadata[parent_idx[1], ]
+add_value_list_rows <- function(variables, items, lists, clauses, methods, code_lists, ns) {
+    parents <- which(!is.na(variables$ID_ValueListOID))
+    if (!length(parents)) return(variables)
 
-                # Cache ItemDef lookup
-                parent_itemdef <- getNodeSet(doc,
-                    sprintf("//odm:ItemDef[@OID='IT.%s.%s']", dataset, varname),
-                    ns)[[1]]
+    item_index <- stats::setNames(seq_len(nrow(items)), items$ID_OID)
+    item_names <- stats::setNames(items$ID_Name, items$ID_OID)
+    owners <- lapply(split(variables$IGD_Name, variables$IR_ItemOID), unique)
+    qnam <- variables[variables$ID_Name == "QNAM", , drop = FALSE]
+    qlabel_datasets <- variables$IGD_Name[variables$ID_Name == "QLABEL"]
+    terms <- vapply(code_lists, function(cl) cl$text, character(1))
 
-                is_data_value <- FALSE
-                if (!is.null(parent_itemdef)) {
-                    desc_node <- getNodeSet(parent_itemdef,
-                        ".//odm:TranslatedText", ns)
-                    if (length(desc_node) > 0 &&
-                        xmlValue(desc_node[[1]]) == "Data Value") {
-                        is_data_value <- TRUE
-                    }
-                }
+    extra <- lapply(parents, function(i) {
+        parent <- variables[i, , drop = FALSE]
+        list_oid <- parent$ID_ValueListOID
+        if (!list_oid %in% names(lists)) stop("Undefined ValueListOID: ", list_oid)
+        refs <- getNodeSet(lists[[list_oid]], "./ns:ItemRef", ns)
+        alternatives <- lapply(refs, function(ref) {
+            oids <- getAttr(getNodeSet(ref, "./def:WhereClauseRef", ns), "WhereClauseOID")
+            missing <- setdiff(oids, names(clauses))
+            if (length(missing)) stop("Undefined WhereClauseOID: ", missing[1])
+            clauses[oids]
+        })
+        # An unconditional value contributes no row to the Where Conditions report.
+        has_condition <- lengths(alternatives) > 0L
+        if (!any(has_condition)) return(NULL)
+        refs <- refs[has_condition]
+        alternatives <- alternatives[has_condition]
 
-                # Process all ItemRefs at once
-                itemRefs <- xmlChildren(vld)[names(xmlChildren(vld)) == "ItemRef"]
+        indices <- unname(item_index[getAttr(refs, "ItemOID")])
+        if (anyNA(indices)) stop("Undefined value-level ItemOID in ", list_oid)
+        values <- items[indices, , drop = FALSE]
+        rows <- parent[rep(1L, length(refs)), , drop = FALSE]
+        rows$IR_Mandatory <- getAttr(refs, "Mandatory")
+        rows$IR_MethodOID <- getAttr(refs, "MethodOID")
+        rows$ID_OriginType <- values$ID_OriginType
+        rows$ID_OriginDescription <- values$ID_OriginDescription
+        has_method <- !is.na(rows$IR_MethodOID)
+        rows$ID_OriginDescription[has_method] <- unname(methods[rows$IR_MethodOID[has_method]])
+        rows$Where_Condition <- vapply(alternatives, function(group) {
+            texts <- vapply(group, format_where_clause, character(1), dataset = parent$IGD_Name,
+                            item_names = item_names, owners = owners, USE.NAMES = FALSE)
+            if (length(texts) == 1L) return(texts)
+            paste0("(", sort(texts, method = "radix"), ")", collapse = " OR ")
+        }, character(1), USE.NAMES = FALSE)
 
-                for (itemRef in itemRefs) {
-                    whereClauseRef <- getNodeSet(itemRef,
-                        ".//def:WhereClauseRef", ns)
-
-                    if (length(whereClauseRef) > 0) {
-                        whereClauseOID <- xmlGetAttr(whereClauseRef[[1]],
-                                                   "WhereClauseOID")
-                        condition_idx <- which(where_map[, "oid"] == whereClauseOID)
-
-                        new_row <- parent_row
-                        if (length(condition_idx) > 0) {
-                            new_row$Where_Condition <- where_map[condition_idx,
-                                                               "condition"]
-                        }
-
-                        itemdef_oid <- xmlGetAttr(itemRef, "ItemOID")
-                        method_oid <- xmlGetAttr(itemRef, "MethodOID")
-
-                        # Update row efficiently
-                        mandatory <- xmlGetAttr(itemRef, "Mandatory")
-                        if (!is.null(mandatory)) {
-                            new_row$IR_Mandatory <- mandatory
-                        }
-
-                        # Update MethodOID if present
-                        if (!is.null(method_oid)) {
-                            new_row$IR_MethodOID <- method_oid
-                            # Update derivation description from method_map
-                            method_idx <- which(method_map$MethodOID == method_oid)
-                            if (length(method_idx) > 0) {
-                                derivation_desc <- method_map$Description[method_idx[1]]
-                                # Update ID_OriginDescription if it's NA or empty
-                                if (is.na(new_row$ID_OriginDescription) ||
-                                    new_row$ID_OriginDescription == "" ||
-                                    trimws(new_row$ID_OriginDescription) == "") {
-                                    new_row$ID_OriginDescription <- derivation_desc
-                                }
-                            }
-                        }
-
-                        if (is_data_value) {
-                            itemdef_node <- getNodeSet(doc,
-                                sprintf("//odm:ItemDef[@OID='%s']", itemdef_oid),
-                                ns)[[1]]
-
-                            if (!is.null(itemdef_node)) {
-                                codeListRef <- getNodeSet(itemdef_node,
-                                    ".//odm:CodeListRef", ns)
-                                if (length(codeListRef) > 0) {
-                                    codeListOID <- xmlGetAttr(codeListRef[[1]],
-                                                            "CodeListOID")
-                                    if (!is.null(codeListOID) &&
-                                        codeListOID %in% names(codeList_map)) {
-                                        new_row$Controlled_Terms <-
-                                            codeList_map[[codeListOID]]
-                                    }
-                                }
-                            }
-                        }
-
-                        additional_row_count <- additional_row_count + 1
-                        additional_rows[[additional_row_count]] <- new_row
-                    }
-                }
+        if (parent$ID_Name == "QVAL" || identical(parent$ID_Label, "Data Value")) {
+            rows$Controlled_Terms <- unname(terms[values$ID_CodeListOID])
+        }
+        if (parent$ID_Name == "QVAL" && startsWith(parent$IGD_Name, "SUPP") &&
+            parent$IGD_Name %in% qlabel_datasets) {
+            j <- match(parent$IGD_Name, qnam$IGD_Name)
+            if (!is.na(j) && qnam$ID_CodeListOID[j] %in% names(code_lists)) {
+                labels <- code_lists[[qnam$ID_CodeListOID[j]]]$labels
+                rows <- rbind(rows, qualifier_rows(parent, alternatives, qnam$IR_ItemOID[j], labels))
             }
         }
-    }
-
-    # Combine additional rows efficiently
-    if (additional_row_count > 0) {
-        additional_rows <- additional_rows[1:additional_row_count]
-        additional_df <- do.call(rbind, additional_rows)
-        Variable.Metadata <- rbind(Variable.Metadata, additional_df)
-    }
-    Variable.Metadata
+        rows
+    })
+    rbind(variables, do.call(rbind, extra))
 }
