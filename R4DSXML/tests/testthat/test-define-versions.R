@@ -1,3 +1,11 @@
+test_that("value-level metadata keeps its original leading columns in both versions", {
+    expected <- c("IR_ItemOID", "ValueListOID", "IR_OrderNumber", "IR_Mandatory")
+    for (version in c("2.0", "2.1")) {
+        file <- test_path("fixtures", paste0("define-adam-", version, ".xml"))
+        expect_identical(head(names(getValMD(file)), length(expected)), expected)
+    }
+})
+
 test_that("study metadata retains all implementation guides and their corresponding versions", {
     sdtm <- getStudyMD(test_path("fixtures", "define-sdtm-2.1.xml"))
     expect_named(sdtm, c("StudyName", "StudyDescription", "ProtocolName", "DefineVersion",
