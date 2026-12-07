@@ -1,5 +1,5 @@
 getDLMD <- function(filepath) {
-    doc <- xmlTreeParse(filepath, useInternalNodes = TRUE)
+    doc <- read_xml_document(filepath)
     ns <- namespaces(doc)
     groups <- getNodeSet(doc, "//ns:ItemGroupDef", ns)
     class_path <- if (ns[["def"]] == "http://www.cdisc.org/ns/def/v2.0") "@def:Class" else "./def:Class/@Name"

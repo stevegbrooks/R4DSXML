@@ -28,7 +28,7 @@ processItemRefs <- function(groups, ns) {
 }
 
 getVarMD <- function(filepath) {
-    doc <- xmlTreeParse(filepath, useInternalNodes = TRUE)
+    doc <- read_xml_document(filepath)
     ns <- namespaces(doc)
     groups <- getNodeSet(doc, "//ns:ItemGroupDef", ns)
     refs <- processItemRefs(groups, ns)

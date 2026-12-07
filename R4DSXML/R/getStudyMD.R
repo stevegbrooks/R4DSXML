@@ -1,5 +1,5 @@
 getStudyMD <- function(filepath) {
-    doc <- xmlTreeParse(filepath, useInternalNodes = TRUE)
+    doc <- read_xml_document(filepath)
     ns <- namespaces(doc)
     study <- getNodeSet(doc, "/ns:ODM/ns:Study[1]", ns)
     metadata <- getNodeSet(study[[1L]], "./ns:MetaDataVersion[1]", ns)

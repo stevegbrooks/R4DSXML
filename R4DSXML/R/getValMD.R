@@ -1,5 +1,5 @@
 getValMD <- function(filepath) {
-    doc <- xmlTreeParse(filepath, useInternalNodes = TRUE)
+    doc <- read_xml_document(filepath)
     ns <- namespaces(doc)
     lists <- getNodeSet(doc, "//def:ValueListDef", ns)
     refs <- lapply(lists, getNodeSet, path = "./ns:ItemRef", namespaces = ns)

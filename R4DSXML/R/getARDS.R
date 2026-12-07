@@ -1,5 +1,5 @@
 getARDS <- function( filepath, AnalysisResultOIDs ) {
-    doc = xmlTreeParse( filepath, useInternalNodes = T )
+    doc <- read_xml_document(filepath)
     namespaces <- namespaces(doc)
     
     dsdf <- data.frame()

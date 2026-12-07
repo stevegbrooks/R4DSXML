@@ -1,6 +1,6 @@
 read.dataset.xml <-
     function( dataset_xml, define_xml ){      
-        doc = xmlTreeParse(dataset_xml, useInternalNodes = T)
+        doc <- read_xml_document(dataset_xml)
         sds <- getSDS( doc )
         ItemGroupOID <- sds$IGOID
         df <- sds$sdsdata

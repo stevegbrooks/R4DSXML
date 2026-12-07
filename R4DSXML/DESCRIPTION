@@ -9,4 +9,4 @@ Maintainer: Ippei Akiya <ippei.aki@gmail.com>
 URL: https://github.com/i-akiya/R4DSXML
 Description: CDISC Dataset-XML and Define-XML are used as file format for clinical trial data and metadata respectively. This functions supports reading both Dataset-XML and Define-XML. The Clinical Data Interchange Standards Consortium (CDISC, http://www.cdisc.org/) is a standards developing organization (SDO) to develop global standards and innovations regarding medical research and health care.
 License: LGPL-3
-Suggests: testthat
+Suggests: testthat (>= 3.1.8)
