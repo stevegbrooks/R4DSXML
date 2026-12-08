@@ -4,6 +4,7 @@ Title: Read CDISC Data Files
 Version: 0.6.3
 Date: 2021-3-13
 Depends: R (>= 3.6.0), XML, stringr
+Imports: methods
 Author: Ippei Akiya
 Maintainer: Ippei Akiya <ippei.aki@gmail.com>
 URL: https://github.com/i-akiya/R4DSXML
