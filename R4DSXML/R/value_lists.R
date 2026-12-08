@@ -5,13 +5,15 @@ quote_check_values <- function(values) {
 read_where_clauses <- function(nodes, ns) {
     operators <- c(EQ = "=", NE = "!=", LT = "<", LE = "<=", GT = ">", GE = ">=",
                    IN = "IN", NOTIN = "NOT IN")
+    doc <- if (length(nodes)) methods::as(nodes[[1L]], "XMLInternalDocument")
     clauses <- lapply(nodes, function(node) {
-        checks <- getNodeSet(node, "./ns:RangeCheck", ns)
+        checks <- getNodeSet(doc, "./ns:RangeCheck", ns, .node = node)
         if (!length(checks)) stop("Where clause has no range checks: ", xmlGetAttr(node, "OID"))
         lapply(checks, function(check) {
-            item <- getVal(list(check), "@def:ItemOID", ns)
-            comparator <- xmlGetAttr(check, "Comparator", default = "")
-            values <- vapply(getNodeSet(check, "./ns:CheckValue", ns), xmlValue, character(1))
+            item <- getVal(list(check), "@def:ItemOID", ns, doc)
+            comparator <- getAttr(list(check), "Comparator")
+            if (is.na(comparator)) comparator <- ""
+            values <- vapply(getNodeSet(doc, "./ns:CheckValue", ns, .node = check), xmlValue, character(1))
             if (length(values)) {
                 if (!comparator %in% names(operators)) {
                     stop("Unknown range comparator: ", comparator, " in ", xmlGetAttr(node, "OID"))
@@ -23,7 +25,7 @@ read_where_clauses <- function(nodes, ns) {
                 if (is_list || length(values) > 1L) rendered <- paste0("(", rendered, ")")
                 expression <- paste(operators[[comparator]], rendered)
             } else {
-                formal <- getNodeSet(check, "./ns:FormalExpression", ns)
+                formal <- getNodeSet(doc, "./ns:FormalExpression", ns, .node = check)
                 if (!length(formal)) stop("Range check has no value or expression in ", xmlGetAttr(node, "OID"))
                 expressions <- vapply(formal, xmlValue, character(1))
                 expression <- paste(sprintf("FORMAL(%s, %s)", quote_check_values(getAttr(formal, "Context")),
@@ -74,9 +76,10 @@ qualifier_rows <- function(parent, conditions, qnam_oid, labels) {
 }
 
 conditional_item_refs <- function(value_list, clauses, ns) {
-    refs <- getNodeSet(value_list, "./ns:ItemRef", ns)
+    doc <- methods::as(value_list, "XMLInternalDocument")
+    refs <- getNodeSet(doc, "./ns:ItemRef", ns, .node = value_list)
     conditions <- lapply(refs, function(ref) {
-        oids <- getAttr(getNodeSet(ref, "./def:WhereClauseRef", ns), "WhereClauseOID")
+        oids <- getAttr(getNodeSet(doc, "./def:WhereClauseRef", ns, .node = ref), "WhereClauseOID")
         missing <- setdiff(oids, names(clauses))
         if (length(missing)) stop("Undefined WhereClauseOID: ", missing[1L])
         clauses[oids]

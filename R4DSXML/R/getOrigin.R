@@ -1,5 +1,6 @@
 getOrigin <- function(Nodeset, namespaces) {
-    origins <- lapply(Nodeset, getNodeSet, path = "./def:Origin", namespaces = namespaces)
+    doc <- if (length(Nodeset)) methods::as(Nodeset[[1L]], "XMLInternalDocument")
+    origins <- lapply(Nodeset, function(node) getNodeSet(doc, "./def:Origin", namespaces, .node = node))
     # Empty positions keep a description aligned with its type when an item has several origins.
     collapse <- function(values) {
         if (all(is.na(values))) return(NA_character_)
